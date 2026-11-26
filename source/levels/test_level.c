@@ -18,6 +18,7 @@
 #include <game/debug/text.h>
 #include <game/input/input.h>
 #include <game/levels/level.h>
+#include <game/levels/utils.h>
 #include <game/logic/player.h>
 #include <game/rendering/render_data.h>
 #include <font/font_asset.h>
@@ -55,119 +56,6 @@ const static uint32_t asset_map_reservation = 256;
 
 static
 void
-render_basic_controls(
-  font_asset_t *font,
-  uint32_t font_image_id,
-  pipeline_t *pipeline,
-  float dt_seconds,
-  uint64_t frame_rate,
-  int32_t disable_input)
-{
-  if (disable_input) {
-    const char* text[1];
-
-    text[0] = "press [0] to return to room selection";
-    render_text_to_screen(
-      font,
-      font_image_id,
-      pipeline,
-      text,
-      1,
-      white,
-      0.f, 0.f);
-  } else {
-    const char* text[6];
-    char delta_str[128] = { 0 };
-    char frame_str[128] = { 0 };
-
-    sprintf(delta_str, "delta: %f", dt_seconds);
-    sprintf(frame_str, "fps: %llu", frame_rate);
-
-    // display simple instructions.
-    text[0] = delta_str;
-    text[1] = frame_str;
-    text[2] = "----------------";
-    text[3] = "[C] RESET CAMERA";
-    text[4] = "[~] CAMERA UNLOCK/LOCK";
-    text[5] = "[1/2/WASD/EQ] CAMERA SPEED/MOVEMENT";
-    render_text_to_screen(
-      font,
-      font_image_id,
-      pipeline,
-      text,
-      6,
-      white,
-      0.f, 0.f);
-  }
-}
-
-// "http://stackoverflow.com/questions/12943164/replacement-for-gluperspective-with-glfrustrum"
-static
-void
-setup_view_projection_pipeline(
-  const int32_t viewport_width,
-  const int32_t viewport_height,
-  pipeline_t *pipeline)
-{
-  float view_width = (float)viewport_width;
-  float view_height = (float)viewport_height;
-  float aspect = view_width / view_height;
-  float znear = 0.1f, zfar = 4000.f;
-  float fh = (float)tan((double)60.f / 2.f / 180.f * K_PI) * znear;
-  float fw = fh * aspect;
-  pipeline_set_default(pipeline);
-  set_viewport(pipeline, 0.f, 0.f, view_width, view_height);
-  update_viewport(pipeline);
-  set_perspective(pipeline, -fw, fw, -fh, fh, znear, zfar);
-  update_projection(pipeline);
-}
-
-static
-void
-vec3f_set_all(vector3f *vec, float val)
-{
-  vec->data[0] = vec->data[1] = vec->data[2] = val;
-}
-
-static
-void
-setup_default_camera( matrix4f *transform)
-{
-  vec3f_set_all(&camera.position, 0.f);
-  mult_set_m4f_p3f(transform, &camera.position);
-
-  camera.lookat_direction.data[0] =
-  camera.lookat_direction.data[1] = 0.f;
-  camera.lookat_direction.data[2] = -1.f;
-  camera.up_vector.data[0] =
-  camera.up_vector.data[2] = 0.f;
-  camera.up_vector.data[1] = 1.f;
-}
-
-static
-void
-setup_default_light(sublevel_asset_t *sublevel)
-{
-  if (sublevel->lights.size)
-    return;
-
-  light_t *light = NULL;
-  cvector_resize(&sublevel->lights, 1);
-  light = cvector_as(&sublevel->lights, 0, light_t);
-  cstring_setup(&light->name, "test", &g_default_allocator);
-  vector3f_set_3f(&light->position, 0.f, 200.f, 0.f);
-  vector3f_set_3f(&light->direction, -1.f, -1.f, -1.f);
-  normalize_set_v3f(&light->direction);
-  vector3f_set_3f(&light->up, 0.f, 0.f, 1.f);
-  light->diffuse.data[0] = light->diffuse.data[1] = light->diffuse.data[2] =
-  light->diffuse.data[3] = 1.f;
-  light->specular = light->diffuse;
-  light->ambient = light->diffuse;
-  light->type = LIGHT_TYPE_DIRECTIONAL;
-}
-
-static
-void
 load_level(
   const level_context_t context,
   const allocator_t *allocator)
@@ -191,7 +79,7 @@ load_level(
   sublevel = get_asset(&asset_manager, &sublevel_ref, sublevel_asset_t);
   font = get_asset(&asset_manager, &font_ref, font_asset_t);
 
-  setup_default_camera(&sublevel->transform);
+  setup_default_camera(&sublevel->transform, &camera);
   setup_default_light(sublevel);
   bvh = &sublevel->bvh;
   // TODO: Fix this.

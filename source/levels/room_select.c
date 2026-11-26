@@ -14,6 +14,7 @@
 #include <game/levels/room_select.h>
 #include <game/asset_management/asset_manager.h>
 #include <game/levels/level.h>
+#include <game/levels/utils.h>
 #include <game/rendering/render_data.h>
 #include <font/font_asset.h>
 #include <library/asset/asset_ref.h>
@@ -42,27 +43,6 @@ static font_asset_t *font;
 static asset_manager_t asset_manager;
 static chashmap_t status_map;
 const static uint32_t asset_map_reservation = 256;
-
-// "http://stackoverflow.com/questions/12943164/replacement-for-gluperspective-with-glfrustrum"
-static
-void
-setup_view_projection_pipeline(
-  const int32_t viewport_width,
-  const int32_t viewport_height,
-  pipeline_t *pipeline)
-{
-  float view_width = (float)viewport_width;
-  float view_height = (float)viewport_height;
-  float aspect = view_width / view_height;
-  float znear = 0.1f, zfar = 4000.f;
-  float fh = (float)tan((double)60.f / 2.f / 180.f * K_PI) * znear;
-  float fw = fh * aspect;
-  pipeline_set_default(pipeline);
-  set_viewport(pipeline, 0.f, 0.f, view_width, view_height);
-  update_viewport(pipeline);
-  set_perspective(pipeline, -fw, fw, -fh, fh, znear, zfar);
-  update_projection(pipeline);
-}
 
 void
 set_level_to_load(const char *source, uint32_t option);
@@ -95,7 +75,6 @@ load_room_select(
   chashmap_reserve(&status_map, asset_map_reservation);
 
   font = get_asset(&asset_manager, &font_ref, font_asset_t);
-
   font_render_data = prep_font_render_data(font, &asset_manager, &status_map);
 
   setup_view_projection_pipeline(

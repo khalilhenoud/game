@@ -126,6 +126,7 @@ add_library(${PROJECT_NAME} SHARED
       ./source/levels/test_anim_level.c
       ./source/levels/test_mesh_level.c
       ./source/levels/room_select.c
+      ./source/levels/utils.c
       ./source/input/input.c
       ./source/game.c
       ./include/game/internal/module.h)

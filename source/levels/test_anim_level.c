@@ -18,6 +18,7 @@
 #include <game/debug/text.h>
 #include <game/input/input.h>
 #include <game/levels/level.h>
+#include <game/levels/utils.h>
 #include <game/logic/camera.h>
 #include <game/rendering/render_data.h>
 #include <animation/animation_asset.h>
@@ -394,97 +395,6 @@ reset_time(anim_clip_t *anim_cp)
 
 static
 void
-render_basic_controls(
-  font_asset_t *font,
-  uint32_t font_image_id,
-  pipeline_t *pipeline,
-  float dt_seconds,
-  uint64_t frame_rate,
-  int32_t disable_input)
-{
-  if (disable_input) {
-    const char* text[1];
-
-    text[0] = "press [0] to return to room selection";
-    render_text_to_screen(
-      font,
-      font_image_id,
-      pipeline,
-      text,
-      1,
-      white,
-      0.f, 0.f);
-  } else {
-    const char* text[6];
-    char delta_str[128] = { 0 };
-    char frame_str[128] = { 0 };
-
-    sprintf(delta_str, "delta: %f", dt_seconds);
-    sprintf(frame_str, "fps: %llu", frame_rate);
-
-    // display simple instructions.
-    text[0] = delta_str;
-    text[1] = frame_str;
-    text[2] = "----------------";
-    text[3] = "[C] RESET CAMERA";
-    text[4] = "[~] CAMERA UNLOCK/LOCK";
-    text[5] = "[1/2/WASD/EQ] CAMERA SPEED/MOVEMENT";
-    render_text_to_screen(
-      font,
-      font_image_id,
-      pipeline,
-      text,
-      6,
-      white,
-      0.f, 0.f);
-  }
-}
-
-// "http://stackoverflow.com/questions/12943164/replacement-for-gluperspective-with-glfrustrum"
-static
-void
-setup_view_projection_pipeline(
-  const int32_t viewport_width,
-  const int32_t viewport_height,
-  pipeline_t *pipeline)
-{
-  float view_width = (float)viewport_width;
-  float view_height = (float)viewport_height;
-  float aspect = view_width / view_height;
-  float znear = 0.1f, zfar = 4000.f;
-  float fh = (float)tan((double)60.f / 2.f / 180.f * K_PI) * znear;
-  float fw = fh * aspect;
-  pipeline_set_default(pipeline);
-  set_viewport(pipeline, 0.f, 0.f, view_width, view_height);
-  update_viewport(pipeline);
-  set_perspective(pipeline, -fw, fw, -fh, fh, znear, zfar);
-  update_projection(pipeline);
-}
-
-
-static
-void
-vec3f_set_all(vector3f *vec, float val)
-{
-  vec->data[0] = vec->data[1] = vec->data[2] = val;
-}
-
-static
-void
-setup_default_camera()
-{
-  vector3f_set_3f(&camera.position, 0.f, 100, 200);
-
-  camera.lookat_direction.data[0] =
-  camera.lookat_direction.data[1] = 0.f;
-  camera.lookat_direction.data[2] = -1.f;
-  camera.up_vector.data[0] =
-  camera.up_vector.data[2] = 0.f;
-  camera.up_vector.data[1] = 1.f;
-}
-
-static
-void
 load_level(
   const level_context_t context,
   const allocator_t *allocator)
@@ -531,7 +441,7 @@ load_level(
   animation = get_asset(&asset_manager, &animation_ref, animation_asset_t);
   animation2 = get_asset(&asset_manager, &animation_ref2, animation_asset_t);
 
-  setup_default_camera();
+  setup_default_camera_offsetted(&camera, 0, 100, 300);
   font_render_data = prep_font_render_data(font, &asset_manager, &status_map);
   skinned_mesh_mesh_render_data = prep_mesh_render_data(
     skinned_mesh_mesh, &asset_manager, &status_map);
@@ -552,20 +462,11 @@ load_level(
   anim_multiplier = 1.f;
 }
 
-inline
-void
-clamp(float *f, float min, float max)
-{
-  *f = (*f < min) ? min : *f;
-  *f = (*f > max) ? max : *f;
-}
-
 static
 void
 update_velocity(float delta_time)
 {
   float multiplier = delta_time / REFERENCE_FRAME_TIME;
-  float l_friction = friction * multiplier;
 
   if (is_key_pressed(KEY_STRAFE_LEFT))
     velocity.data[0] -= acceleration * multiplier;
@@ -584,82 +485,21 @@ update_velocity(float delta_time)
 
   if (is_key_pressed(KEY_MOVE_DOWN))
     velocity.data[1] -= acceleration * multiplier;
-
-  {
-    vector3f mul;
-    vector3f_set_1f(&mul, 1.f);
-    mul.data[0] = velocity.data[0] > 0.f ? -1.f : 1.f;
-    mul.data[1] = velocity.data[1] > 0.f ? -1.f : 1.f;
-    mul.data[2] = velocity.data[2] > 0.f ? -1.f : 1.f;
-
-    velocity.data[0] += mul.data[0] * l_friction;
-    velocity.data[0] = (mul.data[0] == -1.f) ?
-    fmax(velocity.data[0], 0.f) : fmin(velocity.data[0], 0.f);
-
-    velocity.data[2] += mul.data[2] * l_friction;
-    velocity.data[2] = (mul.data[2] == -1.f) ?
-    fmax(velocity.data[2], 0.f) : fmin(velocity.data[2], 0.f);
-
-    velocity.data[1] += mul.data[1] * l_friction;
-    velocity.data[1] = (mul.data[1] == -1.f) ?
-      fmax(velocity.data[1], 0.f) :
-      fmin(velocity.data[1], 0.f);
-  }
-
-  clamp(velocity.data + 0, -velocity_limit, velocity_limit);
-  clamp(velocity.data + 2, -velocity_limit, velocity_limit);
-  clamp(velocity.data + 1, -velocity_limit, velocity_limit);
-}
-
-static
-vector3f
-get_world_relative_velocity(float delta_time)
-{
-  float multiplier = delta_time / REFERENCE_FRAME_TIME;
-  matrix4f cross_p;
-  vector3f ortho_xz;
-  vector3f relative = { 0.f, 0.f, 0.f };
-  vector3f lookat_xz = { 0.f, 0.f, 0.f };
-  float length;
-
-  // cross the m_camera up vector with the flipped look at direction
-  matrix4f_cross_product(&cross_p, &camera.up_vector);
-  ortho_xz = mult_v3f(&camera.lookat_direction, -1.f);
-  ortho_xz = mult_m4f_v3f(&cross_p, &ortho_xz);
-  // only keep the xz components.
-  ortho_xz.data[1] = 0;
-
-  // we need ortho_xz.
-  relative.data[0] += ortho_xz.data[0] * velocity.data[0] * multiplier;
-  relative.data[2] += ortho_xz.data[2] * velocity.data[0] * multiplier;
-  relative.data[1] += velocity.data[1] * multiplier;
-
-  lookat_xz.data[0] = camera.lookat_direction.data[0];
-  lookat_xz.data[2] = camera.lookat_direction.data[2];
-  length = length_v3f(&lookat_xz);
-
-  if (!IS_ZERO_MP(length)) {
-    float vely = velocity.data[2];
-    lookat_xz.data[0] /= length;
-    lookat_xz.data[2] /= length;
-    relative.data[0] += lookat_xz.data[0] * vely * multiplier;
-    relative.data[2] += lookat_xz.data[2] * vely * multiplier;
-  }
-
-  return relative;
 }
 
 static
 void
 update(float delta_time)
 {
+  float multiplier = delta_time / REFERENCE_FRAME_TIME;
+
   camera_update(&camera, delta_time);
   update_velocity(delta_time);
+  apply_friction(&velocity, multiplier, friction, velocity_limit);
 
-  {
-    vector3f displacement = get_world_relative_velocity(delta_time);
-    add_set_v3f(&camera.position, &displacement);
-  }
+  vector3f displacement = camera_to_world_velocity(
+    multiplier, &camera, &velocity);
+  add_set_v3f(&camera.position, &displacement);
 }
 
 static
