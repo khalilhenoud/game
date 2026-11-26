@@ -132,7 +132,7 @@ setup_default_light(sublevel_asset_t *sublevel)
 }
 
 vector3f
-camera_to_world_velocity(
+camera_to_world(
   const float multiplier,
   camera_t *camera,
   vector3f *velocity)

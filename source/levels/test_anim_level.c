@@ -497,8 +497,7 @@ update(float delta_time)
   update_velocity(delta_time);
   apply_friction(&velocity, multiplier, friction, velocity_limit);
 
-  vector3f displacement = camera_to_world_velocity(
-    multiplier, &camera, &velocity);
+  vector3f displacement = camera_to_world(multiplier, &camera, &velocity);
   add_set_v3f(&camera.position, &displacement);
 }
 

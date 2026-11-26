@@ -105,7 +105,6 @@ void
 update_velocity(float delta_time)
 {
   float multiplier = delta_time / REFERENCE_FRAME_TIME;
-  float l_friction = friction * multiplier;
 
   if (is_key_pressed(KEY_STRAFE_LEFT))
     velocity.data[0] -= acceleration * multiplier;
@@ -124,31 +123,6 @@ update_velocity(float delta_time)
 
   if (is_key_pressed(KEY_MOVE_DOWN))
     velocity.data[1] -= acceleration * multiplier;
-
-  {
-    vector3f mul;
-    vector3f_set_1f(&mul, 1.f);
-    mul.data[0] = velocity.data[0] > 0.f ? -1.f : 1.f;
-    mul.data[1] = velocity.data[1] > 0.f ? -1.f : 1.f;
-    mul.data[2] = velocity.data[2] > 0.f ? -1.f : 1.f;
-
-    velocity.data[0] += mul.data[0] * l_friction;
-    velocity.data[0] = (mul.data[0] == -1.f) ?
-    fmax(velocity.data[0], 0.f) : fmin(velocity.data[0], 0.f);
-
-    velocity.data[2] += mul.data[2] * l_friction;
-    velocity.data[2] = (mul.data[2] == -1.f) ?
-    fmax(velocity.data[2], 0.f) : fmin(velocity.data[2], 0.f);
-
-    velocity.data[1] += mul.data[1] * l_friction;
-    velocity.data[1] = (mul.data[1] == -1.f) ?
-      fmax(velocity.data[1], 0.f) :
-      fmin(velocity.data[1], 0.f);
-  }
-
-  clamp(velocity.data + 0, -velocity_limit, velocity_limit);
-  clamp(velocity.data + 2, -velocity_limit, velocity_limit);
-  clamp(velocity.data + 1, -velocity_limit, velocity_limit);
 }
 
 static
@@ -161,8 +135,7 @@ update(float delta_time)
   update_velocity(delta_time);
   apply_friction(&velocity, multiplier, friction, velocity_limit);
 
-  vector3f displacement = camera_to_world_velocity(
-    multiplier, &camera, &velocity);
+  vector3f displacement = camera_to_world(multiplier, &camera, &velocity);
   add_set_v3f(&camera.position, &displacement);
 }
 
