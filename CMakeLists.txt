@@ -111,6 +111,7 @@ endif()
 
 # add the executable
 add_library(${PROJECT_NAME} SHARED
+      ./source/asset_management/asset_manager.c
       ./source/memory_tracking/memory_tracking.cpp
       ./source/rendering/render_data.c
       ./source/logic/player.c

@@ -10,10 +10,10 @@
  */
 #include <game/game.h>
 #include <game/input/input.h>
+#include <game/levels/level.h>
 #include <game/levels/room_select.h>
 #include <game/levels/test_level.h>
 #include <game/memory_tracking/memory_tracking.h>
-#include <entity/level/level.h>
 #include <library/allocator/allocator.h>
 #include <library/os/os.h>
 #include <renderer/platform/opengl_platform.h>

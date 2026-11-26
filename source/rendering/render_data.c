@@ -11,6 +11,7 @@
 #include <assert.h>
 #include <string.h>
 #include <game/rendering/render_data.h>
+#include <game/asset_management/asset_manager.h>
 #include <font/font_asset.h>
 #include <level/sublevel_asset.h>
 #include <library/allocator/allocator.h>
@@ -106,10 +107,10 @@ void
 load_sublevel_mesh_data(
   sublevel_asset_t *sublevel,
   packaged_mesh_render_data_t *mesh_data,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map)
 {
-  assert(sublevel && mesh_data && assets_map && status_map);
+  assert(sublevel && mesh_data && asset_manager && status_map);
 
   // 1 texture per mesh right now
   cvector_t *data = &mesh_data->mesh_render_data;
@@ -133,15 +134,13 @@ load_sublevel_mesh_data(
     if (mesh->materials.size == 1) {
       asset_ref_t *material_ref = cvector_as(&mesh->materials, 0, asset_ref_t);
       if (material_ref->type_id == get_type_id(indexed_material_asset_t)) {
-        void **data = NULL;
-        chashmap_at(assets_map, *material_ref, asset_ref_t, void *, data);
-        indexed_material_asset_t *i_material = NULL;
-        i_material = *(indexed_material_asset_t **)data;
+        indexed_material_asset_t *i_material =
+          get_asset(asset_manager, material_ref, indexed_material_asset_t);
 
-        chashmap_at(
-          assets_map, i_material->bulk_material_ref, asset_ref_t, void *, data);
-        bulk_material_asset_t *b_material = NULL;
-        b_material = *(bulk_material_asset_t **)data;
+        bulk_material_asset_t *b_material = get_asset(
+          asset_manager,
+          &i_material->bulk_material_ref,
+          bulk_material_asset_t);
 
         material_asset_t *material = cvector_as(
           &b_material->materials, i_material->index, material_asset_t);
@@ -149,8 +148,8 @@ load_sublevel_mesh_data(
         // 1 texture per mesh
         if (material->textures.size == 1) {
           asset_ref_t *t_ref = cvector_as(&material->textures, 0, asset_ref_t);
-          chashmap_at(assets_map, *t_ref, asset_ref_t, void *, data);
-          texture_asset_t *texture = *(texture_asset_t **)data;
+          texture_asset_t *texture = get_asset(
+            asset_manager, t_ref, texture_asset_t);
 
           // set the ref
           asset_ref_t **texture_asset = cvector_as(assets, i, asset_ref_t *);
@@ -245,17 +244,17 @@ cleanup_render_data(
 packaged_sublevel_render_data_t *
 prep_render_data(
   sublevel_asset_t *sublevel,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map)
 {
-  assert(sublevel && assets_map && status_map);
+  assert(sublevel && asset_manager && status_map);
 
   packaged_sublevel_render_data_t *render_data =
     g_default_allocator.mem_alloc(sizeof(packaged_sublevel_render_data_t));
   memset(render_data, 0, sizeof(packaged_sublevel_render_data_t));
 
   load_sublevel_mesh_data(
-    sublevel, &render_data->mesh_data, assets_map, status_map);
+    sublevel, &render_data->mesh_data, asset_manager, status_map);
   load_sublevel_light_data(sublevel, &render_data->light_data);
   return render_data;
 }
@@ -366,10 +365,10 @@ cleanup_font_render_data(
 packaged_font_render_data_t *
 prep_font_render_data(
   font_asset_t *font,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map)
 {
-  assert(font && assets_map && status_map);
+  assert(font && asset_manager && status_map);
 
   packaged_font_render_data_t *render_data =
     g_default_allocator.mem_alloc(sizeof(packaged_font_render_data_t));
@@ -377,9 +376,8 @@ prep_font_render_data(
 
   render_data->texture_asset = &font->texture_ref;
 
-  void **data = NULL;
-  chashmap_at(assets_map, font->texture_ref, asset_ref_t, void *, data);
-  texture_asset_t *texture = *(texture_asset_t **)data;
+  texture_asset_t *texture = get_asset(
+    asset_manager, &font->texture_ref, texture_asset_t);
 
   // upload if it isn't, and set the id.
   uint32_t index;
@@ -407,10 +405,10 @@ prep_font_render_data(
 packaged_mesh_render_data_t *
 prep_mesh_render_data(
   mesh_asset_t *mesh,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map)
 {
-  assert(mesh && assets_map && status_map);
+  assert(mesh && asset_manager && status_map);
 
   packaged_mesh_render_data_t *mesh_data = g_default_allocator.mem_alloc(
     sizeof(packaged_mesh_render_data_t));
@@ -436,15 +434,11 @@ prep_mesh_render_data(
   if (mesh->materials.size == 1) {
     asset_ref_t *material_ref = cvector_as(&mesh->materials, 0, asset_ref_t);
     if (material_ref->type_id == get_type_id(indexed_material_asset_t)) {
-      void **data = NULL;
-      chashmap_at(assets_map, *material_ref, asset_ref_t, void *, data);
-      indexed_material_asset_t *i_material = NULL;
-      i_material = *(indexed_material_asset_t **)data;
+      indexed_material_asset_t *i_material = get_asset(
+        asset_manager, material_ref, indexed_material_asset_t);
 
-      chashmap_at(
-        assets_map, i_material->bulk_material_ref, asset_ref_t, void *, data);
-      bulk_material_asset_t *b_material = NULL;
-      b_material = *(bulk_material_asset_t **)data;
+      bulk_material_asset_t *b_material = get_asset(
+        asset_manager, &i_material->bulk_material_ref, bulk_material_asset_t);
 
       material_asset_t *material = cvector_as(
         &b_material->materials, i_material->index, material_asset_t);
@@ -452,8 +446,8 @@ prep_mesh_render_data(
       // 1 texture per mesh
       if (material->textures.size == 1) {
         asset_ref_t *t_ref = cvector_as(&material->textures, 0, asset_ref_t);
-        chashmap_at(assets_map, *t_ref, asset_ref_t, void *, data);
-        texture_asset_t *texture = *(texture_asset_t **)data;
+        texture_asset_t *texture = get_asset(
+          asset_manager, t_ref, texture_asset_t);
 
         // set the ref
         asset_ref_t **texture_asset = cvector_as(assets, 0, asset_ref_t *);
@@ -479,15 +473,14 @@ prep_mesh_render_data(
         }
       }
     } else if (material_ref->type_id == get_type_id(material_asset_t)) {
-      void **data = NULL;
-      chashmap_at(assets_map, *material_ref, asset_ref_t, void *, data);
-      material_asset_t *material = *(material_asset_t **)data;;
+      material_asset_t *material = get_asset(
+        asset_manager, material_ref, material_asset_t);
 
       // 1 texture per mesh
       if (material->textures.size == 1) {
         asset_ref_t *t_ref = cvector_as(&material->textures, 0, asset_ref_t);
-        chashmap_at(assets_map, *t_ref, asset_ref_t, void *, data);
-        texture_asset_t *texture = *(texture_asset_t **)data;
+        texture_asset_t *texture = get_asset(
+          asset_manager, t_ref, texture_asset_t);
 
         // set the ref
         asset_ref_t **texture_asset = cvector_as(assets, 0, asset_ref_t *);

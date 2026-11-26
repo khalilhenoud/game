@@ -12,12 +12,14 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <game/levels/test_level.h>
+#include <game/asset_management/asset_manager.h>
 #include <game/debug/flags.h>
 #include <game/debug/text.h>
 #include <game/input/input.h>
+#include <game/levels/level.h>
 #include <game/logic/player.h>
 #include <game/rendering/render_data.h>
-#include <entity/level/level.h>
 #include <font/font_asset.h>
 #include <level/sublevel_asset.h>
 #include <library/asset/asset_ref.h>
@@ -47,64 +49,9 @@ static asset_ref_t font_ref;
 static font_asset_t *font;
 static packaged_font_render_data_t *font_render_data;
 static chashmap_t ref_assets_map;
+static asset_manager_t asset_manager;
 static chashmap_t status_map;
 const static uint32_t asset_map_reservation = 256;
-
-static
-void
-load_recursive(
-  chashmap_t *ref_assets_map,
-  const asset_ref_t *asset_ref)
-{
-  assert(!chashmap_is_def(ref_assets_map));
-
-  uint32_t index;
-  chashmap_contains(ref_assets_map, *asset_ref, asset_ref_t, index);
-  if (index != CHASHTABLE_INVALID_INDEX)
-    return;
-
-  vtable_t *vtable = get_vtable(asset_ref->type_id);
-  loader_t loader = vtable->fn_get_loader();
-  void *data = NULL;
-  loader(&data, asset_ref, &g_default_allocator);
-  uint32_t count = vtable->fn_type_asset_count(data);
-
-  chashmap_insert(
-    ref_assets_map, *asset_ref, asset_ref_t, data, void*);
-
-  if (!count)
-    return;
-
-  cvector_t asset_refs;
-  cvector_setup2(&asset_refs, asset_ref_t*);
-  cvector_resize(&asset_refs, count);
-  vtable->fn_type_get_assets(data, asset_refs.data);
-
-  for (uint32_t i = 0; i < asset_refs.size; ++i) {
-    asset_ref_t **ref = cvector_as(&asset_refs, i, asset_ref_t*);
-    load_recursive(ref_assets_map, *ref);
-  }
-}
-
-static
-void
-unload_assets(chashmap_t *ref_assets_map)
-{
-  asset_ref_t *asset_ref = NULL;
-  void **data = NULL;
-
-  for (
-    chashmap_iterator_t iter = chashmap_begin(ref_assets_map);
-    !chashmap_iter_equal(iter, chashmap_end(ref_assets_map));
-    chashmap_advance(&iter)) {
-      asset_ref = chashmap_key(&iter, asset_ref_t);
-      data = chashmap_value(&iter, void *);
-      vtable_t *vtable = get_vtable(asset_ref->type_id);
-      deloader_t deloader = vtable->fn_get_deloader();
-      deloader(data, asset_ref, &g_default_allocator);
-    }
-  chashmap_cleanup(ref_assets_map, NULL);
-}
 
 static
 void
@@ -233,28 +180,23 @@ load_level(
   cstring_setup2(&sublevel_ref.path, "F:\\data\\level1\\sublevels\\e1m1.bin");
   sublevel_ref.type_id = get_type_id(sublevel_asset_t);
 
-  chashmap_def(&ref_assets_map);
-  chashmap_setup2(&ref_assets_map, asset_ref_t, void *);
-  chashmap_reserve(&ref_assets_map, asset_map_reservation);
-  load_recursive(&ref_assets_map, &sublevel_ref);
-  load_recursive(&ref_assets_map, &font_ref);
+  asset_manager_initialize(&asset_manager, asset_map_reservation);
+  load_asset_recursive(&asset_manager, &sublevel_ref);
+  load_asset_recursive(&asset_manager, &font_ref);
 
   chashmap_def(&status_map);
   chashmap_setup2(&status_map, asset_ref_t, uint32_t);
   chashmap_reserve(&status_map, asset_map_reservation);
 
-  void **data = NULL;
-  chashmap_at(&ref_assets_map, sublevel_ref, asset_ref_t, void *, data);
-  sublevel = *(sublevel_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, font_ref, asset_ref_t, void *, data);
-  font = *(font_asset_t **)data;
+  sublevel = get_asset(&asset_manager, &sublevel_ref, sublevel_asset_t);
+  font = get_asset(&asset_manager, &font_ref, font_asset_t);
 
   setup_default_camera(&sublevel->transform);
   setup_default_light(sublevel);
   bvh = &sublevel->bvh;
-  render_data = prep_render_data(sublevel, &ref_assets_map, &status_map);
-  font_render_data = prep_font_render_data(font, &ref_assets_map, &status_map);
+  // TODO: Fix this.
+  render_data = prep_render_data(sublevel, &asset_manager, &status_map);
+  font_render_data = prep_font_render_data(font, &asset_manager, &status_map);
 
    setup_view_projection_pipeline(
     context.viewport.width, context.viewport.height, &pipeline);
@@ -307,7 +249,7 @@ unload_level(const allocator_t* allocator)
   controller_free(controller, allocator);
   cleanup_render_data(render_data, &status_map);
   cleanup_font_render_data(font_render_data, &status_map);
-  unload_assets(&ref_assets_map);
+  asset_manager_cleanup(&asset_manager);
 }
 
 static

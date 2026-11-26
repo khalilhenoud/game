@@ -13,13 +13,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <game/levels/test_anim_level.h>
+#include <game/asset_management/asset_manager.h>
 #include <game/debug/flags.h>
 #include <game/debug/text.h>
 #include <game/input/input.h>
+#include <game/levels/level.h>
 #include <game/logic/camera.h>
 #include <game/rendering/render_data.h>
 #include <animation/animation_asset.h>
-#include <entity/level/level.h>
 #include <font/font_asset.h>
 #include <library/asset/asset_ref.h>
 #include <library/containers/chashmap.h>
@@ -76,7 +77,7 @@ static asset_ref_t animation_ref;
 static animation_asset_t *animation;
 static asset_ref_t animation_ref2;
 static animation_asset_t *animation2;
-static chashmap_t ref_assets_map;
+static asset_manager_t asset_manager;
 static chashmap_t status_map;
 static anim_clip_t *anim_clip;
 const static uint32_t asset_map_reservation = 256;
@@ -393,62 +394,6 @@ reset_time(anim_clip_t *anim_cp)
 
 static
 void
-load_recursive(
-  chashmap_t *ref_assets_map,
-  const asset_ref_t *asset_ref)
-{
-  assert(!chashmap_is_def(ref_assets_map));
-
-  uint32_t index;
-  chashmap_contains(ref_assets_map, *asset_ref, asset_ref_t, index);
-  if (index != CHASHTABLE_INVALID_INDEX)
-    return;
-
-  vtable_t *vtable = get_vtable(asset_ref->type_id);
-  loader_t loader = vtable->fn_get_loader();
-  void *data = NULL;
-  loader(&data, asset_ref, &g_default_allocator);
-  uint32_t count = vtable->fn_type_asset_count(data);
-
-  chashmap_insert(
-    ref_assets_map, *asset_ref, asset_ref_t, data, void*);
-
-  if (!count)
-    return;
-
-  cvector_t asset_refs;
-  cvector_setup2(&asset_refs, asset_ref_t*);
-  cvector_resize(&asset_refs, count);
-  vtable->fn_type_get_assets(data, asset_refs.data);
-
-  for (uint32_t i = 0; i < asset_refs.size; ++i) {
-    asset_ref_t **ref = cvector_as(&asset_refs, i, asset_ref_t*);
-    load_recursive(ref_assets_map, *ref);
-  }
-}
-
-static
-void
-unload_assets(chashmap_t *ref_assets_map)
-{
-  asset_ref_t *asset_ref = NULL;
-  void **data = NULL;
-
-  for (
-    chashmap_iterator_t iter = chashmap_begin(ref_assets_map);
-    !chashmap_iter_equal(iter, chashmap_end(ref_assets_map));
-    chashmap_advance(&iter)) {
-      asset_ref = chashmap_key(&iter, asset_ref_t);
-      data = chashmap_value(&iter, void *);
-      vtable_t *vtable = get_vtable(asset_ref->type_id);
-      deloader_t deloader = vtable->fn_get_deloader();
-      deloader(data, asset_ref, &g_default_allocator);
-    }
-  chashmap_cleanup(ref_assets_map, NULL);
-}
-
-static
-void
 render_basic_controls(
   font_asset_t *font,
   uint32_t font_image_id,
@@ -565,43 +510,31 @@ load_level(
     "F:\\data\\shared\\anim2\\animations\\mixamorig1_Hips.bin");
   animation_ref2.type_id = get_type_id(animation_asset_t);
 
+  asset_manager_initialize(&asset_manager, asset_map_reservation);
+  load_asset_recursive(&asset_manager, &font_ref);
+  load_asset_recursive(&asset_manager, &skinned_mesh_ref);
+  load_asset_recursive(&asset_manager, &skeleton_ref);
+  load_asset_recursive(&asset_manager, &animation_ref);
+  load_asset_recursive(&asset_manager, &animation_ref2);
 
-  chashmap_def(&ref_assets_map);
-  chashmap_setup2(&ref_assets_map, asset_ref_t, void *);
-  chashmap_reserve(&ref_assets_map, asset_map_reservation);
-  load_recursive(&ref_assets_map, &font_ref);
-  load_recursive(&ref_assets_map, &skinned_mesh_ref);
-  load_recursive(&ref_assets_map, &skeleton_ref);
-  load_recursive(&ref_assets_map, &animation_ref);
-  load_recursive(&ref_assets_map, &animation_ref2);
 
   chashmap_def(&status_map);
   chashmap_setup2(&status_map, asset_ref_t, uint32_t);
   chashmap_reserve(&status_map, asset_map_reservation);
 
-  void **data = NULL;
-  chashmap_at(&ref_assets_map, font_ref, asset_ref_t, void *, data);
-  font = *(font_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, skinned_mesh_ref, asset_ref_t, void *, data);
-  skinned_mesh = *(skinned_mesh_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, skinned_mesh->mesh, asset_ref_t, void *, data);
-  skinned_mesh_mesh = *(mesh_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, skeleton_ref, asset_ref_t, void *, data);
-  skeleton = *(skeleton_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, animation_ref, asset_ref_t, void *, data);
-  animation = *(animation_asset_t **)data;
-
-  chashmap_at(&ref_assets_map, animation_ref2, asset_ref_t, void *, data);
-  animation2 = *(animation_asset_t **)data;
+  font = get_asset(&asset_manager, &font_ref, font_asset_t);
+  skinned_mesh = get_asset(
+    &asset_manager, &skinned_mesh_ref, skinned_mesh_asset_t);
+  skinned_mesh_mesh = get_asset(
+    &asset_manager, &skinned_mesh->mesh, mesh_asset_t);
+  skeleton = get_asset(&asset_manager, &skeleton_ref, skeleton_asset_t);
+  animation = get_asset(&asset_manager, &animation_ref, animation_asset_t);
+  animation2 = get_asset(&asset_manager, &animation_ref2, animation_asset_t);
 
   setup_default_camera();
-  font_render_data = prep_font_render_data(font, &ref_assets_map, &status_map);
+  font_render_data = prep_font_render_data(font, &asset_manager, &status_map);
   skinned_mesh_mesh_render_data = prep_mesh_render_data(
-    skinned_mesh_mesh, &ref_assets_map, &status_map);
+    skinned_mesh_mesh, &asset_manager, &status_map);
 
   setup_view_projection_pipeline(
     context.viewport.width, context.viewport.height, &pipeline);
@@ -845,7 +778,7 @@ unload_level(const allocator_t* allocator)
   controller_free(controller, allocator);
   cleanup_font_render_data(font_render_data, &status_map);
   cleanup_mesh_render_data(skinned_mesh_mesh_render_data, &status_map);
-  unload_assets(&ref_assets_map);
+  asset_manager_cleanup(&asset_manager);
 
   stop_anim(anim_clip);
 }

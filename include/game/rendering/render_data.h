@@ -21,6 +21,7 @@ extern "C" {
 #include <props/color.h>
 
 
+typedef struct asset_manager_t asset_manager_t;
 typedef struct chashmap_t chashmap_t;
 typedef struct camera_t camera_t;
 typedef struct mesh_render_data_t mesh_render_data_t;
@@ -58,7 +59,7 @@ cleanup_render_data(
 packaged_sublevel_render_data_t *
 prep_render_data(
   sublevel_asset_t *sublevel,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map);
 
 void
@@ -77,14 +78,14 @@ cleanup_font_render_data(
 packaged_font_render_data_t *
 prep_font_render_data(
   font_asset_t *font,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map);
 
 // mesh
 packaged_mesh_render_data_t *
 prep_mesh_render_data(
   mesh_asset_t *mesh,
-  chashmap_t *assets_map,
+  asset_manager_t *asset_manager,
   chashmap_t *status_map);
 
 void
