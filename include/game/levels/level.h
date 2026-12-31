@@ -36,13 +36,13 @@ struct level_context_t {
 } level_context_t;
 
 typedef
-void (*func_load)(const level_context_t context, const allocator_t* allocator);
+void (*func_load)(const level_context_t context, const allocator_t *allocator);
 
 typedef
-void (*func_update)(const allocator_t* allocator);
+void (*func_update)(const allocator_t *allocator);
 
 typedef
-void (*func_unload)(const allocator_t* allocator);
+void (*func_unload)(const allocator_t *allocator);
 
 typedef
 uint32_t (*func_should_unload)(void);

@@ -558,7 +558,7 @@ render_advanced_controls()
 
 static
 void
-update_level(const allocator_t* allocator)
+update_level(const allocator_t *allocator)
 {
   uint64_t fps = (uint64_t)controller_end(controller);
   float dt = (float)controller_start(controller);
@@ -612,7 +612,7 @@ update_level(const allocator_t* allocator)
 
 static
 void
-unload_level(const allocator_t* allocator)
+unload_level(const allocator_t *allocator)
 {
   controller_free(controller, allocator);
   cleanup_font_render_data(font_render_data, &status_map);
